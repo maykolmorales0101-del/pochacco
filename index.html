@@ -9,11 +9,25 @@
   canvas{display:block;width:100vw;height:100vh;cursor:pointer;touch-action:manipulation}
   #hint{position:fixed;bottom:14px;width:100%;text-align:center;color:#ffe3e6;
         font:12px Consolas,monospace;opacity:0;transition:opacity 1.5s;pointer-events:none}
+  #jumps{position:fixed;top:max(14px,env(safe-area-inset-top));left:14px;
+         display:flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;
+         background:#fff;border:3px solid #303634;color:#303634;
+         font:bold 16px/1 Consolas,"Courier New",monospace;white-space:nowrap;pointer-events:none;
+         box-shadow:0 3px 0 #303634;opacity:0;transition:opacity 1s}
+  #jumps b{font-size:22px;color:#d4504c;display:inline-block;min-width:1ch;text-align:center}
+  #jumps b.pop{animation:pop .35s ease-out}
+  @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}
+  #msg{position:fixed;bottom:44px;left:0;right:0;text-align:center;color:#fff;
+       font:bold 18px Consolas,monospace;text-shadow:0 2px 0 #303634,0 0 6px #303634;
+       opacity:0;transition:opacity .4s;pointer-events:none}
+  @media (prefers-reduced-motion: reduce){#jumps b.pop{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="hint">toca la pantalla ♡</div>
+<div id="jumps">saltos <b id="jn">0</b></div>
+<div id="msg"></div>
 <script>
 {
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -172,7 +186,27 @@ const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 const easeOut = k => 1 - (1 - k) ** 3;
 
 let clock = 0, jumpT = -10;
-cv.addEventListener('pointerdown', e => { burst(e.clientX, e.clientY, 22); jumpT = clock; });
+// contador de saltos (se guarda en este celular)
+const jn = document.getElementById('jn'), msg = document.getElementById('msg');
+let jumps = 0;
+try { jumps = parseInt(localStorage.getItem('pochacco-saltos') || '0', 10) || 0; } catch (e) {}
+jn.textContent = jumps;
+const METAS = { 1: '¡su primer saltito! ♡', 10: '¡10 saltos! ✦', 25: '¡25! ya está cansadito ♡',
+                50: '¡50 saltos! ✦ ✦', 100: '¡100 saltos! eres la mejor ♡', 200: '¡200! campeona ✦',
+                500: '¡500 saltos! 🏆' };
+let msgTimer = 0;
+cv.addEventListener('pointerdown', e => {
+  burst(e.clientX, e.clientY, 22); jumpT = clock;
+  jumps++;
+  try { localStorage.setItem('pochacco-saltos', String(jumps)); } catch (err) {}
+  jn.textContent = jumps;
+  jn.classList.remove('pop'); void jn.offsetWidth; jn.classList.add('pop');
+  if (METAS[jumps]) {
+    msg.textContent = METAS[jumps]; msg.style.opacity = 1;
+    burst(W / 2, H * 0.3, 40);
+    clearTimeout(msgTimer); msgTimer = setTimeout(() => msg.style.opacity = 0, 2200);
+  }
+});
 
 const T_SKIP = +new URLSearchParams(location.search).get('t') || 0;
 const t0 = performance.now();
@@ -312,6 +346,7 @@ function frame(now) {
   }
 
   if (t > 6) document.getElementById('hint').style.opacity = 0.75;
+  if (t > 5) document.getElementById('jumps').style.opacity = 1;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
