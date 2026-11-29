@@ -17,9 +17,32 @@
   #jumps b{font-size:22px;color:#d4504c;display:inline-block;min-width:1ch;text-align:center}
   #jumps b.pop{animation:pop .35s ease-out}
   @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}
-  #msg{position:fixed;bottom:44px;left:0;right:0;text-align:center;color:#fff;
-       font:bold 18px Consolas,monospace;text-shadow:0 2px 0 #303634,0 0 6px #303634;
-       opacity:0;transition:opacity .4s;pointer-events:none}
+  #msg{position:fixed;bottom:40px;left:0;right:0;text-align:center;padding:0 16px;
+       opacity:0;transition:opacity .5s, transform .5s;transform:translateY(10px);pointer-events:none}
+  #msg.on{opacity:1;transform:none}
+  #msg span{display:inline-block;max-width:520px;padding:12px 18px;border-radius:18px;
+       background:#fff;border:3px solid #303634;box-shadow:0 4px 0 #303634;color:#303634;
+       font:bold 17px/1.35 Consolas,"Courier New",monospace;text-wrap:balance}
+  #next{position:fixed;top:calc(max(14px,env(safe-area-inset-top)) + 50px);left:16px;color:#fff;
+       font:bold 12px Consolas,monospace;text-shadow:0 1px 0 #303634,0 0 4px #303634;
+       opacity:0;transition:opacity 1s;pointer-events:none}
+  #diary{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;padding:8px 16px;min-height:44px;
+       border-radius:999px;background:#fff;border:3px solid #303634;box-shadow:0 3px 0 #303634;color:#303634;
+       font:bold 16px/1 Consolas,"Courier New",monospace;cursor:pointer;opacity:0;transition:opacity 1s}
+  #diary:focus-visible,#box button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+  #box{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+       background:rgba(48,54,52,.55);padding:16px}
+  #box.open{display:flex}
+  #card{width:min(420px,100%);max-height:80vh;overflow:auto;background:#fff;border:3px solid #303634;
+       border-radius:22px;box-shadow:0 5px 0 #303634;padding:18px 18px 10px;color:#303634;
+       font:15px/1.4 Consolas,"Courier New",monospace}
+  #card h2{margin:0 0 10px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+  #card button{font:bold 20px Consolas,monospace;background:none;border:0;color:#303634;cursor:pointer;
+       min-width:44px;min-height:44px}
+  #card ol{margin:0;padding:0;list-style:none}
+  #card li{padding:10px 0;border-top:2px dashed #f1c9cf}
+  #card li.lock{color:#a7aaa9}
+  #card small{display:block;color:#d4504c;font-weight:bold}
   @media (prefers-reduced-motion: reduce){#jumps b.pop{animation:none}}
 </style>
 </head>
@@ -27,7 +50,13 @@
 <canvas id="c"></canvas>
 <div id="hint">toca la pantalla ♡</div>
 <div id="jumps">saltos <b id="jn">0</b></div>
-<div id="msg"></div>
+<div id="msg"><span id="msgt"></span></div>
+<div id="next"></div>
+<button id="diary" type="button" aria-label="ver mensajes">💌 <span id="dn">0</span></button>
+<div id="box" role="dialog" aria-modal="true" aria-label="mensajes"><div id="card">
+  <h2>💌 secretos de Pochacco <button id="close" type="button" aria-label="cerrar">×</button></h2>
+  <ol id="list"></ol>
+</div></div>
 <script>
 {
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -191,21 +220,41 @@ const jn = document.getElementById('jn'), msg = document.getElementById('msg');
 let jumps = 0;
 try { jumps = parseInt(localStorage.getItem('pochacco-saltos') || '0', 10) || 0; } catch (e) {}
 jn.textContent = jumps;
-const METAS = { 1: '¡su primer saltito! ♡', 10: '¡10 saltos! ✦', 25: '¡25! ya está cansadito ♡',
-                50: '¡50 saltos! ✦ ✦', 100: '¡100 saltos! eres la mejor ♡', 200: '¡200! campeona ✦',
-                500: '¡500 saltos! 🏆' };
+// mensajes escondidos (codificados para que no se lean en el código)
+const K = [...'pochacco'].map(c => c.charCodeAt(0));
+const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s), (c, i) => c.charCodeAt(0) ^ K[i % K.length]));
+const SECRETOS = [[1, "GAAPCUEACwYBGgpIg/rCTyAAAAAAAAAAUAgWCRMHAk8FAQwbQRAGDAIKFwcSgePJUBwKDxQGQxwRAxcJDwcM"], [3, "AAYQHABZQxsfCwwbQQ8MHFAcBgsTBhcAA08QBw9DEAASHQZIFQpDn+/LyA=="], [5, "AwoAGgQXDE9BVUMcFBBDABoAEEgSDA1PFApDBAAQQwwfHAIbQQ6gzgNPAQcPChcOA08SHQRDCwpQGQobFQxDjezJ"], [10, "AwoAGgQXDE9CVUMcFEMTChwAQxoIGQILH08GG0ETEQoTBgwbDk9DAQUBAAlBDwxPEw4OCggGEA=="], [15, "AwoAGgQXDE9DVUMFBEMGARMODRwAQxcaUB8GGhIMDQ4cBgcJBU9DDBgGEh0IQ4H20Q=="], [20, "AwoAGgQXDE9EVUMcFEMXBh0GBw0bQwYcUAMMSAygwhxQGwoNEw0MTxQKD0gMFg0LHw=="], [30, "AwoAGgQXDE9FVUMJEqDOTxQKQxgEEhYKs94KHABDAAAdAEMNEwYQQ1AKEQ0SQxMKAgkGCxUC"], [40, "AwoAGgQXDE9GVUMLFAINCx9PDg1BDgodERxDCw4NQwoDABBIDgkMHFAcBkgMBkMAHBkKDABDDwBQHhYNQQoBDlAOQwwEAAodUJ/88ek="], [50, "AwoAGgQXDE9HVUMGDkMLDglPDQkFCgZPEwAOB0EXoNVcTwAACBIWBlCN/84="], [75, "stAaCUECBwYGBg0JEhcGTwEaCqvIDUMbFU8HAQIGQxsfCwxIBBAXAE9Pk/fw4w=="], [100, "A6zOREEQDBZQFgxIkfz651AKD0ii2Q0GEwBDGRQGQxsVTwcBAgZDDBgGEh0IQ4H20Q=="]].map(([n, m]) => [n, dec(m)]);
+const msgt = document.getElementById('msgt'), next = document.getElementById('next');
+const dn = document.getElementById('dn'), box = document.getElementById('box'), list = document.getElementById('list');
 let msgTimer = 0;
+function esc(t) { return t.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+function updateUI() {
+  const got = SECRETOS.filter(([n]) => jumps >= n).length;
+  dn.textContent = got + '/' + SECRETOS.length;
+  const nx = SECRETOS.find(([n]) => jumps < n);
+  next.textContent = nx ? `faltan ${nx[0] - jumps} saltos para el próximo secreto 🤫` : '¡descubriste todos los secretos! ♡';
+  list.innerHTML = SECRETOS.map(([n, m]) => jumps >= n
+    ? `<li><small>salto ${n}</small>${esc(m)}</li>`
+    : `<li class="lock"><small>salto ${n}</small>🔒 sigue saltando…</li>`).join('');
+}
+updateUI();
+document.getElementById('diary').addEventListener('click', () => { updateUI(); box.classList.add('open'); });
+document.getElementById('close').addEventListener('click', () => box.classList.remove('open'));
+box.addEventListener('click', e => { if (e.target === box) box.classList.remove('open'); });
+addEventListener('keydown', e => { if (e.key === 'Escape') box.classList.remove('open'); });
 cv.addEventListener('pointerdown', e => {
   burst(e.clientX, e.clientY, 22); jumpT = clock;
   jumps++;
   try { localStorage.setItem('pochacco-saltos', String(jumps)); } catch (err) {}
   jn.textContent = jumps;
   jn.classList.remove('pop'); void jn.offsetWidth; jn.classList.add('pop');
-  if (METAS[jumps]) {
-    msg.textContent = METAS[jumps]; msg.style.opacity = 1;
-    burst(W / 2, H * 0.3, 40);
-    clearTimeout(msgTimer); msgTimer = setTimeout(() => msg.style.opacity = 0, 2200);
+  const s = SECRETOS.find(([n]) => n === jumps);
+  if (s) {
+    msgt.textContent = s[1]; msg.classList.add('on');
+    burst(W / 2, H * 0.3, 45);
+    clearTimeout(msgTimer); msgTimer = setTimeout(() => msg.classList.remove('on'), 5000);
   }
+  updateUI();
 });
 
 const T_SKIP = +new URLSearchParams(location.search).get('t') || 0;
@@ -346,7 +395,11 @@ function frame(now) {
   }
 
   if (t > 6) document.getElementById('hint').style.opacity = 0.75;
-  if (t > 5) document.getElementById('jumps').style.opacity = 1;
+  if (t > 5) {
+    document.getElementById('jumps').style.opacity = 1;
+    document.getElementById('diary').style.opacity = 1;
+    next.style.opacity = 1;
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
