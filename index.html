@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pochacco ♡</title>
+<style>
+  html,body{margin:0;height:100%;background:#d4504c;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh;cursor:pointer;touch-action:manipulation}
+  #hint{position:fixed;bottom:14px;width:100%;text-align:center;color:#ffe3e6;
+        font:12px Consolas,monospace;opacity:0;transition:opacity 1.5s;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">toca la pantalla ♡</div>
+<script>
+{
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, dpr, fs, cw, ch, cols, rows, zbuf, cellIdx, edge;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fs = Math.max(6, Math.min(13, Math.round(Math.min(W, H) / 100)));
+  cw = fs * 0.62; ch = fs * 1.02;
+  cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+  zbuf = new Float32Array(cols * rows);
+  cellIdx = new Int32Array(cols * rows);
+  edge = new Uint8Array(cols * rows);
+}
+addEventListener('resize', resize); resize();
+
+/* ---------------- grupos animados ---------------- */
+const BODY = 0, HEAD = 1, EARUP = 2, EARSIDE = 3, ARML = 4, ARMR = 5, CHICK = 6, EYEL = 7, EYER = 8, NG = 9;
+
+/* ---------------- nube de puntos ---------------- */
+const A = { x:[], y:[], z:[], nx:[], ny:[], nz:[], r:[], g:[], b:[], d:[], grp:[] };
+function add(x, y, z, nx, ny, nz, col, delay, grp) {
+  const l = Math.hypot(nx, ny, nz) || 1;
+  A.x.push(x); A.y.push(y); A.z.push(z);
+  A.nx.push(nx / l); A.ny.push(ny / l); A.nz.push(nz / l);
+  A.r.push(col[0]); A.g.push(col[1]); A.b.push(col[2]);
+  A.d.push(delay + Math.random() * 0.9); A.grp.push(grp);
+}
+function gauss() { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); }
+function unit() { const a = gauss(), b = gauss(), c = gauss(), l = Math.hypot(a, b, c) || 1; return [a / l, b / l, c / l]; }
+function rz2(x, y, a) { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; }
+
+function ellipsoid(c, r, n, col, delay, grp, rot = 0) {
+  for (let i = 0; i < n; i++) {
+    const u = unit();
+    let lx = u[0] * r[0], ly = u[1] * r[1], lz = u[2] * r[2];
+    let nx = u[0] / r[0], ny = u[1] / r[1], nz = u[2] / r[2];
+    if (rot) { [lx, ly] = rz2(lx, ly, rot); [nx, ny] = rz2(nx, ny, rot); }
+    const x = c[0] + lx, y = c[1] + ly, z = c[2] + lz;
+    const cc = typeof col === 'function' ? col(x, y, z) : col;
+    if (cc) add(x, y, z, nx, ny, nz, cc, delay, grp);
+  }
+}
+
+const WHITE = [252, 252, 255], INK = [48, 54, 52], SHIRT = [255, 92, 88], CHEEK = [255, 200, 212];
+
+// cabeza: más ancha abajo (forma de foquito), como en el dibujo
+const HC = [0, 0.55, 0], HRY = 1.15, HRZ = 0.95;
+const hrx = uy => 1.02 - 0.13 * uy;
+const zs = (x, y) => { const uy = (y - HC[1]) / HRY; return HRZ * Math.sqrt(Math.max(0, 1 - (x / hrx(uy)) ** 2 - uy * uy)); };
+const EY = 0.3;
+for (let i = 0; i < 38000; i++) {
+  const u = unit(), rx = hrx(u[1]);
+  const x = u[0] * rx, y = HC[1] + u[1] * HRY, z = u[2] * HRZ;
+  let col = WHITE;
+  if (z > 0.3 && ((Math.abs(x) - 0.66) / 0.21) ** 2 + ((y - 0.13) / 0.15) ** 2 < 1) col = CHEEK;
+  add(x, y, z, u[0] / rx, u[1] / HRY, u[2] / HRZ, col, 0.6, HEAD);
+}
+// ojitos (parpadean) y nariz
+for (const [s, g] of [[-1, EYEL], [1, EYER]]) {
+  const ex = 0.42 * s;
+  ellipsoid([ex, EY, zs(ex, EY)], [0.1, 0.145, 0.05], 1100, INK, 1.6, g);
+}
+ellipsoid([0, 0.2, zs(0, 0.2) + 0.01], [0.085, 0.055, 0.045], 450, INK, 1.6, HEAD);
+
+// mechoncito de pelo arriba
+[[-0.24, 1.72, 0.55], [0.0, 1.8, -0.05], [0.24, 1.72, -0.65]].forEach(([x, y, r]) =>
+  ellipsoid([x, y, 0.12], [0.06, 0.15, 0.05], 350, INK, 1.4, HEAD, r));
+
+// orejas: una parada y otra de lado
+const EARUP_P = [-0.55, 1.4, 0], EARSIDE_P = [0.85, 1.1, 0];
+ellipsoid([-0.78, 2.0, -0.05], [0.24, 0.62, 0.12], 4000, INK, 1.2, EARUP, 0.22);
+ellipsoid([1.45, 1.02, -0.02], [0.62, 0.2, 0.12], 4000, INK, 1.2, EARSIDE, -0.1);
+
+// pollito amarillo sobre la cabeza
+const CK = [0.55, 1.78, 0.12];
+ellipsoid(CK, [0.36, 0.32, 0.3], 3000, [255, 226, 70], 2.2, CHICK);
+for (const dx of [-0.13, 0.13]) ellipsoid([CK[0] + dx, CK[1] + 0.05, CK[2] + 0.27], [0.035, 0.045, 0.02], 120, INK, 2.4, CHICK);
+ellipsoid([CK[0], CK[1] - 0.04, CK[2] + 0.3], [0.08, 0.05, 0.05], 250, [225, 165, 115], 2.4, CHICK);
+ellipsoid([CK[0] + 0.33, CK[1] - 0.06, CK[2]], [0.07, 0.11, 0.06], 250, [245, 205, 55], 2.3, CHICK, -0.5);
+[[0.0, 0.0], [0.1, -0.5]].forEach(([dx, r]) =>
+  ellipsoid([CK[0] + dx, CK[1] + 0.38, CK[2]], [0.025, 0.08, 0.025], 120, INK, 2.4, CHICK, r));
+
+// cuerpo con camisita roja y cuello blanco
+ellipsoid([0, -1.05, 0], [0.82, 0.75, 0.65], 8000, (x, y, z) => {
+  if (y < -1.3) return WHITE;                               // pancita/pantalón blanco
+  if (y > -0.74 && z > 0.15) return WHITE;                  // cuello
+  return SHIRT;
+}, 0, BODY);
+for (const s of [-1, 1]) ellipsoid([0.38 * s, -1.78, 0.2], [0.3, 0.2, 0.32], 1400, WHITE, 0.3, BODY);
+const SHL = [-0.62, -0.6, 0], SHR = [0.62, -0.6, 0];
+ellipsoid([-0.86, -1.02, 0.1], [0.24, 0.4, 0.24], 1600, (x, y) => y > -1.1 ? SHIRT : WHITE, 0.4, ARML, -0.35);
+ellipsoid([0.86, -1.02, 0.1], [0.24, 0.4, 0.24], 1600, (x, y) => y > -1.1 ? SHIRT : WHITE, 0.4, ARMR, 0.35);
+
+const N = A.x.length, T = {};
+for (const k in A) T[k] = Float32Array.from(A[k]);
+const SX = new Float32Array(N), SY = new Float32Array(N), SZ = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const u = unit(), rr = 5 + Math.random() * 4;
+  SX[i] = u[0] * rr; SY[i] = u[1] * rr; SZ[i] = Math.max(-6, Math.min(3, u[2] * rr));
+}
+const QX = new Float32Array(N), QY = new Float32Array(N), QZ = new Float32Array(N), FL = new Float32Array(N);
+
+/* ---------------- matrices 3x4 ---------------- */
+function mul(A, B) {
+  const o = new Array(12);
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 4; c++)
+      o[r * 4 + c] = A[r * 4] * B[c] + A[r * 4 + 1] * B[4 + c] + A[r * 4 + 2] * B[8 + c] + (c === 3 ? A[r * 4 + 3] : 0);
+  return o;
+}
+function about(M, p) {
+  M[3] += p[0] - (M[0] * p[0] + M[1] * p[1] + M[2] * p[2]);
+  M[7] += p[1] - (M[4] * p[0] + M[5] * p[1] + M[6] * p[2]);
+  M[11] += p[2] - (M[8] * p[0] + M[9] * p[1] + M[10] * p[2]);
+  return M;
+}
+function rot(axis, a, p) {
+  const c = Math.cos(a), s = Math.sin(a);
+  const M = axis === 'x' ? [1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0]
+          : axis === 'y' ? [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0]
+          :                [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0];
+  return about(M, p);
+}
+const scaleY = (sy, p) => about([1, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0], p);
+const trans = (x, y, z) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
+
+/* ---------------- corazones y fondo ---------------- */
+const HEARTS = [[-1.55, 0.35, 0.5], [-1.6, -0.6, 0.45], [1.55, 0.25, 0.5], [1.5, -0.65, 0.4]];
+const grain = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), ph: Math.random() * 6.28 }));
+const parts = [];
+function burst(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 150;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 70, life: 0, max: 1 + Math.random() * 1.2,
+                 s: 12 + Math.random() * 16, rot: (Math.random() - 0.5) * 0.8 });
+  }
+}
+function heart(x, y, size, rotA, alpha) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rotA);
+  ctx.globalAlpha = alpha;
+  ctx.font = `bold ${size}px "Segoe UI Symbol", "Apple Color Emoji", sans-serif`;
+  ctx.lineWidth = Math.max(2, size * 0.09); ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgb(48,54,52)'; ctx.strokeText('♥', 0, 0);
+  ctx.fillStyle = 'rgb(255,222,228)'; ctx.fillText('♥', 0, 0);
+  ctx.restore();
+}
+
+const L = (() => { const v = [-0.35, 0.45, 0.85], l = Math.hypot(...v); return v.map(a => a / l); })();
+const HV = (() => { const v = [L[0], L[1], L[2] + 1], l = Math.hypot(...v); return v.map(a => a / l); })();
+const RAMP = '.,:;=+*#%@';
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const easeOut = k => 1 - (1 - k) ** 3;
+
+let clock = 0, jumpT = -10;
+cv.addEventListener('pointerdown', e => { burst(e.clientX, e.clientY, 22); jumpT = clock; });
+
+const T_SKIP = +new URLSearchParams(location.search).get('t') || 0;
+const t0 = performance.now();
+
+function frame(now) {
+  const t = (now - t0) / 1000 + T_SKIP, dt = 1 / 60;
+  clock = t;
+
+  /* --- animación de cada parte --- */
+  const j = t - jumpT, jy = j > 0 && j < 0.6 ? Math.sin(Math.PI * j / 0.6) * 0.35 : 0;
+  const MB = trans(0, Math.sin(t * 2.2) * 0.03 + jy, 0);
+  const neck = [0, -0.4, 0];
+  const MH = mul(MB, mul(rot('z', Math.sin(t * 1.2) * 0.07, neck), rot('x', Math.sin(t * 0.9) * 0.04, neck)));
+  const M = new Array(NG);
+  M[BODY] = MB; M[HEAD] = MH;
+  M[EARUP] = mul(MH, rot('z', Math.sin(t * 1.8) * 0.12 - jy * 0.6, EARUP_P));
+  M[EARSIDE] = mul(MH, rot('z', Math.sin(t * 2.6 + 1) * 0.16 + jy * 1.2, EARSIDE_P));
+  M[ARML] = mul(MB, rot('z', Math.sin(t * 1.6) * 0.08 - jy * 1.2, SHL));
+  M[ARMR] = mul(MB, rot('z', -Math.sin(t * 1.6) * 0.08 + jy * 1.2, SHR));
+  // el pollito da saltitos cada tanto
+  const cp = t % 3.2, hop = cp < 0.5 ? Math.sin(Math.PI * cp / 0.5) * 0.22 : 0;
+  M[CHICK] = mul(MH, mul(trans(0, hop + jy * 0.6, 0), rot('z', Math.sin(t * 3) * 0.08, [CK[0], CK[1] - 0.3, CK[2]])));
+  const bp = (t % 3.4) / 3.4, blink = 1 - 0.92 * Math.exp(-(((bp - 0.5) / 0.022) ** 2));
+  M[EYEL] = mul(MH, scaleY(blink, [-0.42, EY, 0]));
+  M[EYER] = mul(MH, scaleY(blink, [0.42, EY, 0]));
+
+  const intro = easeOut(clamp(t / 4.5));
+  const yaw = Math.sin(t * 0.5) * 0.42 + (1 - intro) * Math.PI * 1.5;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const S = Math.min(H * 0.86 / 4.8, W * 0.9 / 4.6), D = 9, yc = 0.3;
+
+  /* --- fondo rojo --- */
+  ctx.fillStyle = '#d4504c'; ctx.fillRect(0, 0, W, H);
+  const vg = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(255,120,110,0.18)'); vg.addColorStop(1, 'rgba(120,20,30,0.35)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  ctx.font = `${fs}px Consolas, "Courier New", monospace`;
+  for (const g of grain) {
+    ctx.fillStyle = `rgba(255,210,205,${(0.12 + 0.12 * Math.sin(t * 1.5 + g.ph)).toFixed(2)})`;
+    ctx.fillText('·', g.x * W, g.y * H);
+  }
+
+  /* --- pasada 1: transformar + z-buffer --- */
+  zbuf.fill(-1e9); cellIdx.fill(-1);
+  for (let i = 0; i < N; i++) {
+    const k = clamp((t - T.d[i]) / 1.4);
+    if (k <= 0) continue;
+    const e = easeOut(k), m = M[T.grp[i]];
+    const px = T.x[i], py = T.y[i], pz = T.z[i], nx = T.nx[i], ny = T.ny[i], nz = T.nz[i];
+    let x = m[0] * px + m[1] * py + m[2] * pz + m[3];
+    let y = m[4] * px + m[5] * py + m[6] * pz + m[7];
+    let z = m[8] * px + m[9] * py + m[10] * pz + m[11];
+    const qx = m[0] * nx + m[1] * ny + m[2] * nz, qy = m[4] * nx + m[5] * ny + m[6] * nz, qz = m[8] * nx + m[9] * ny + m[10] * nz;
+    x = SX[i] + (x - SX[i]) * e; y = SY[i] + (y - SY[i]) * e; z = SZ[i] + (z - SZ[i]) * e;
+    const wx = x * cy + z * sy, wz = -x * sy + z * cy;
+    QX[i] = qx * cy + qz * sy; QY[i] = qy; QZ[i] = -qx * sy + qz * cy; FL[i] = 1 - e;
+    const p = D / (D - wz);
+    const sx = W / 2 + wx * S * p, syy = H / 2 - (y - yc) * S * p;
+    const c = Math.floor(sx / cw), r = Math.floor(syy / ch);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+    const id = r * cols + c;
+    if (wz > zbuf[id]) { zbuf[id] = wz; cellIdx[id] = i; }
+  }
+
+  // rellenar huequitos (celda vacía o que deja ver la parte de atrás)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let r = 1; r < rows - 1; r++) {
+      for (let c = 1; c < cols - 1; c++) {
+        const id = r * cols + c, zc = zbuf[id];
+        if (cellIdx[id] >= 0 && !(zc < zbuf[id - 1] - 0.4 && zc < zbuf[id + 1] - 0.4) &&
+            !(zc < zbuf[id - cols] - 0.4 && zc < zbuf[id + cols] - 0.4)) continue;
+        const a = cellIdx[id - 1], b = cellIdx[id + 1], u = cellIdx[id - cols], d = cellIdx[id + cols];
+        if (a >= 0 && b >= 0 && Math.abs(zbuf[id - 1] - zbuf[id + 1]) < 0.15) { cellIdx[id] = a; zbuf[id] = zbuf[id - 1]; }
+        else if (u >= 0 && d >= 0 && Math.abs(zbuf[id - cols] - zbuf[id + cols]) < 0.15) { cellIdx[id] = u; zbuf[id] = zbuf[id - cols]; }
+      }
+    }
+  }
+
+  // contorno oscuro estilo dibujo: borde con el fondo o salto de profundidad
+  edge.fill(0);
+  for (let r = 1; t > 4.8 && r < rows - 1; r++) {
+    for (let c = 1; c < cols - 1; c++) {
+      const id = r * cols + c;
+      if (cellIdx[id] < 0 || FL[cellIdx[id]] > 0.05) continue;
+      const zc = zbuf[id];
+      for (const o of [-1, 1, -cols, cols]) {
+        if (cellIdx[id + o] < 0 || zbuf[id + o] > zc + 0.3) { edge[id] = 1; break; }
+      }
+    }
+  }
+
+  /* --- pasada 2: caracteres --- */
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `bold ${fs}px Consolas, "Courier New", monospace`;
+  let last = '';
+  const cwr = Math.ceil(cw) + 0.5, chr2 = Math.ceil(ch) + 0.5;
+  for (let id = 0; id < cellIdx.length; id++) {
+    const i = cellIdx[id];
+    if (i < 0) continue;
+    let col, chr, bgc;
+    if (edge[id]) { col = 'rgb(70,76,74)'; bgc = 'rgb(44,48,46)'; chr = '#'; }
+    else {
+      const nx = QX[i], ny = QY[i], nz = QZ[i], l = Math.hypot(nx, ny, nz) || 1;
+      const I = 0.55 + 0.45 * Math.max(0, (nx * L[0] + ny * L[1] + nz * L[2]) / l);
+      const sp = Math.pow(Math.max(0, (nx * HV[0] + ny * HV[1] + nz * HV[2]) / l), 40) * 0.6;
+      const fly = FL[i];
+      let r = T.r[i] * I + 255 * sp * 0.6 + fly * 200;
+      let g = T.g[i] * I + 255 * sp * 0.6 + fly * 200;
+      let b = T.b[i] * I + 255 * sp * 0.6 + fly * 200;
+      r = Math.min(255, r) & 0xF8; g = Math.min(255, g) & 0xF8; b = Math.min(255, b) & 0xF8;
+      col = `rgb(${r},${g},${b})`;
+      // fondo de la celda un poco más oscuro: se ve sólido pero conserva la textura ASCII
+      const f = fly > 0.05 ? 0 : 0.86;
+      bgc = f ? `rgb(${(r * f) | 0},${(g * f) | 0},${(b * f) | 0})` : null;
+      chr = RAMP[Math.min(9, Math.floor(clamp(I + sp * 0.6) * 9.99))];
+    }
+    const x0 = (id % cols) * cw, y0 = Math.floor(id / cols) * ch;
+    if (bgc) { ctx.fillStyle = bgc; last = bgc; ctx.fillRect(x0, y0, cwr, chr2); }
+    if (col !== last) { ctx.fillStyle = col; last = col; }
+    ctx.fillText(chr, x0, y0);
+  }
+
+  /* --- corazoncitos alrededor --- */
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const hv = clamp((t - 3.5) / 1.5);
+  HEARTS.forEach(([hx, hy, sz], k) => {
+    const bob = Math.sin(t * 1.6 + k * 1.7) * 0.06, pul = 1 + 0.08 * Math.sin(t * 3 + k);
+    const x = W / 2 + hx * S, y = H / 2 - (hy + bob - yc) * S;
+    heart(x, y, sz * S * pul * (0.6 + 0.4 * hv), (hx < 0 ? -0.25 : 0.25) + Math.sin(t + k) * 0.08, hv);
+  });
+  for (let k = parts.length - 1; k >= 0; k--) {
+    const q = parts[k];
+    q.life += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 120 * dt; q.vx *= 0.98;
+    if (q.life > q.max) { parts.splice(k, 1); continue; }
+    heart(q.x, q.y, q.s, q.rot, Math.sin(Math.PI * q.life / q.max));
+  }
+
+  if (t > 6) document.getElementById('hint').style.opacity = 0.75;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
