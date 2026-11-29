@@ -54,7 +54,7 @@
 <div id="next"></div>
 <button id="diary" type="button" aria-label="ver mensajes">💌 <span id="dn">0</span></button>
 <div id="box" role="dialog" aria-modal="true" aria-label="mensajes"><div id="card">
-  <h2>💌 secretos de Pochacco <button id="close" type="button" aria-label="cerrar">×</button></h2>
+  <h2>💌 mensajes de Pochacco <button id="close" type="button" aria-label="cerrar">×</button></h2>
   <ol id="list"></ol>
 </div></div>
 <script>
@@ -223,7 +223,7 @@ jn.textContent = jumps;
 // mensajes escondidos (codificados para que no se lean en el código)
 const K = [...'pochacco'].map(c => c.charCodeAt(0));
 const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s), (c, i) => c.charCodeAt(0) ^ K[i % K.length]));
-const SECRETOS = [[1, "GAAPCUEACwYBGgpIg/rCTyAAAAAAAAAAUAgWCRMHAk8FAQwbQRAGDAIKFwcSgePJUBwKDxQGQxwRAxcJDwcM"], [3, "AAYQHABZQxsfCwwbQQ8MHFAcBgsTBhcAA08QBw9DEAASHQZIFQpDn+/LyA=="], [5, "AwoAGgQXDE9BVUMcFBBDABoAEEgSDA1PFApDBAAQQwwfHAIbQQ6gzgNPAQcPChcOA08SHQRDCwpQGQobFQxDjezJ"], [10, "AwoAGgQXDE9CVUMcFEMTChwAQxoIGQILH08GG0ETEQoTBgwbDk9DAQUBAAlBDwxPEw4OCggGEA=="], [15, "AwoAGgQXDE9DVUMFBEMGARMODRwAQxcaUB8GGhIMDQ4cBgcJBU9DDBgGEh0IQ4H20Q=="], [20, "AwoAGgQXDE9EVUMcFEMXBh0GBw0bQwYcUAMMSAygwhxQGwoNEw0MTxQKD0gMFg0LHw=="], [30, "AwoAGgQXDE9FVUMJEqDOTxQKQxgEEhYKs94KHABDAAAdAEMNEwYQQ1AKEQ0SQxMKAgkGCxUC"], [40, "AwoAGgQXDE9GVUMLFAINCx9PDg1BDgodERxDCw4NQwoDABBIDgkMHFAcBkgMBkMAHBkKDABDDwBQHhYNQQoBDlAOQwwEAAodUJ/88ek="], [50, "AwoAGgQXDE9HVUMGDkMLDglPDQkFCgZPEwAOB0EXoNVcTwAACBIWBlCN/84="], [75, "stAaCUECBwYGBg0JEhcGTwEaCqvIDUMbFU8HAQIGQxsfCwxIBBAXAE9Pk/fw4w=="], [100, "A6zOREEQDBZQFgxIkfz651AKD0ii2Q0GEwBDGRQGQxsVTwcBAgZDDBgGEh0IQ4H20Q=="]].map(([n, m]) => [n, dec(m)]);
+const SECRETOS = [[1, "GAAPCQACQwwYBhIdCA=="], [3, "AwpDBQRDDAwFHREBotBDBxEMBhoVBkMOHAgMSAUKBQoCCg0cBEMaTwQKEQUIDaDGUAcCCwgGDQsfTwYbFQxDFzQ="], [5, "Aw4BDRJDEk8EBgYGBBBDGh4AEEgOCQwcUAIWEUEPCgEUABBIXg=="], [10, "BA4OCgigygFQAgZIBhYQGxFPDh0CCwxPBBpDGAQPDE9KRg=="], [15, "HgBDGwRDEwACHkMcBEMHDlAbAgYVAkMfFQECSAIMDQIZCAxICwIJDho="], [20, "ERoNGUECBwIZGwxIEEMOClAIFhsVAkMfHwEGGhUGQwEVHRUBDhAC"], [30, "Aw4BDRJDEk8ECg0PDkMEDh4OEEgFBkMLER0XDUEWDU8RDREJGwxDUA=="], [40, "ERoNGUEADAFQAwxIAgsKHgUGFwlBEkMKAgoQSAwGQxkfFkMJQRcGARUdQxlBAgQOEwcCGkEpIiUxJSI="], [50, "FAYMG0EaAk8cAwYeABBDWkBPEAkNFwwc"], [75, "HQpDDxQQFw4CrM4JQRUGHVAbFkgCAhEGBA5DCQkMEQ5QAgobDAxDFzQ="], [100, "EhoGBg5DAAcZHhYBQQYQHxUdDEgJAgEKAhsGSBICAA4UAEMdDwJDHB8BEQESChcOUAcKCwRDBhwEAEMYBA0QDh4LDEgEDUMbGU9ZQQ=="]].map(([n, m]) => [n, dec(m)]);
 const msgt = document.getElementById('msgt'), next = document.getElementById('next');
 const dn = document.getElementById('dn'), box = document.getElementById('box'), list = document.getElementById('list');
 let msgTimer = 0;
@@ -232,7 +232,7 @@ function updateUI() {
   const got = SECRETOS.filter(([n]) => jumps >= n).length;
   dn.textContent = got + '/' + SECRETOS.length;
   const nx = SECRETOS.find(([n]) => jumps < n);
-  next.textContent = nx ? `faltan ${nx[0] - jumps} saltos para el próximo secreto 🤫` : '¡descubriste todos los secretos! ♡';
+  next.textContent = nx ? `faltan ${nx[0] - jumps} saltos para el próximo mensaje` : '¡ya los viste todos! ♡';
   list.innerHTML = SECRETOS.map(([n, m]) => jumps >= n
     ? `<li><small>salto ${n}</small>${esc(m)}</li>`
     : `<li class="lock"><small>salto ${n}</small>🔒 sigue saltando…</li>`).join('');
